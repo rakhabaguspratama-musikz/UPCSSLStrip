@@ -18,6 +18,7 @@ endif()
 
 juce_add_plugin(UPCSSLStrip
     COMPANY_NAME                "UPC Studio"
+    BUNDLE_ID                   "com.upcstudio.upcsslstrip"
     IS_SYNTH                    FALSE
     NEEDS_MIDI_INPUT            FALSE
     NEEDS_MIDI_OUTPUT           FALSE
@@ -32,11 +33,13 @@ juce_add_plugin(UPCSSLStrip
 
 juce_generate_juce_header(UPCSSLStrip)
 
+target_include_directories(UPCSSLStrip PRIVATE Source)
+
 target_sources(UPCSSLStrip PRIVATE
-    PluginProcessor.cpp
-    PluginProcessor.h
-    PluginEditor.cpp
-    PluginEditor.h
+    Source/PluginProcessor.cpp
+    Source/PluginProcessor.h
+    Source/PluginEditor.cpp
+    Source/PluginEditor.h
 )
 
 target_compile_definitions(UPCSSLStrip PUBLIC
