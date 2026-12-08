@@ -2,20 +2,21 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include <array>
 
 // ============================================================================
-// Custom Machined SSL 4000E/G Fluted Rotary Knob
+// Glossy Y2K Gel-Capped SSL 4000E/G Rotary Knob
 // ============================================================================
-class SSLKnob : public juce::Slider
+class SSLY2KKnob : public juce::Slider
 {
 public:
-    SSLKnob (const juce::String& labelText, juce::Colour capCol, const juce::String& unitSuffix = "")
-        : label (labelText), capColour (capCol), suffix (unitSuffix)
+    SSLY2KKnob (const juce::String& labelText, juce::Colour gelCol, const juce::String& unitSuffix = "")
+        : label (labelText), gelColour (gelCol), suffix (unitSuffix)
     {
         setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         setRotaryParameters (-2.356194f, 2.356194f, true);
-        setMouseDragSensitivity (160);
+        setMouseDragSensitivity (155);
     }
 
     void paint (juce::Graphics& g) override;
@@ -26,18 +27,18 @@ private:
     juce::String formatDisplayValue() const;
 
     juce::String label;
-    juce::Colour capColour;
+    juce::Colour gelColour;
     juce::String suffix;
     bool isHovered = false;
 };
 
 // ============================================================================
-// Custom Illuminated SSL Console Pushbutton with Jewel LED
+// Translucent Y2K Polycarbonate Console Pushbutton with Glowing Jewel LED
 // ============================================================================
-class SSLConsoleButton : public juce::ToggleButton
+class SSLY2KButton : public juce::ToggleButton
 {
 public:
-    SSLConsoleButton (const juce::String& text, juce::Colour ledCol)
+    SSLY2KButton (const juce::String& text, juce::Colour ledCol)
         : btnText (text), ledColour (ledCol)
     {
         setClickingTogglesState (true);
@@ -51,7 +52,7 @@ private:
 };
 
 // ============================================================================
-// Main SSL Console Channel Strip Editor
+// Main Animated Y2K × SSL Channel Strip Editor
 // ============================================================================
 class UPCSSLStripAudioProcessorEditor : public juce::AudioProcessorEditor,
                                         private juce::Timer
@@ -64,66 +65,86 @@ public:
     void resized() override;
 
 private:
+    struct BokehMote
+    {
+        float x, y, r, speed, phase;
+        bool isCyan;
+    };
+
     void timerCallback() override;
-    void drawModuleBay (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& title, juce::Colour accent);
-    void drawScrew (juce::Graphics& g, float cx, float cy, float r);
-    void drawVUMeter (juce::Graphics& g, juce::Rectangle<float> bounds, float levelLinear, const juce::String& chLabel);
-    void drawGRMeter (juce::Graphics& g, juce::Rectangle<float> bounds, float grDb);
-    void drawStochScope (juce::Graphics& g, juce::Rectangle<float> bounds, float deltaL, float deltaR, float amountPct);
+    void drawY2KVisorFrame (juce::Graphics& g, juce::Rectangle<float> bounds, juce::Colour borderCol, bool drawGrid = true);
+    void drawModuleBay (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& numTag,
+                        const juce::String& title, juce::Colour accent);
+    void drawHexScrew (juce::Graphics& g, float cx, float cy, float r);
+
+    // Exact Telemetry Visualizers
+    void drawStereoDbfsMeter (juce::Graphics& g, juce::Rectangle<float> bounds,
+                              const juce::String& title, float lvlL, float lvlR,
+                              float& peakHoldL, float& peakHoldR, juce::Colour barCol);
+    void drawSaturationTelemetry (juce::Graphics& g, juce::Rectangle<float> bounds,
+                                  float satEnv, float drivePct, int mode);
+    void drawEQCurveVisor (juce::Graphics& g, juce::Rectangle<float> bounds);
+    void drawGainReductionMeter (juce::Graphics& g, juce::Rectangle<float> bounds,
+                                 float grDb, float grPeak, float threshDb, float ratioVal, bool dynActive);
+    void drawStochasticTelemetry (juce::Graphics& g, juce::Rectangle<float> bounds,
+                                  float dDbL, float dDbR, float usL, float usR, float amountPct);
 
     UPCSSLStripAudioProcessor& audioProcessor;
 
-    // SSL Colour Palette
-    const juce::Colour colSSLBrown  { 0xff8c583a };
-    const juce::Colour colSSLBlue   { 0xff2b6ca3 };
-    const juce::Colour colSSLGreen  { 0xff2d8259 };
-    const juce::Colour colSSLRed    { 0xffb8322a };
-    const juce::Colour colSSLSlate  { 0xff5a6675 };
-    const juce::Colour colSSLAmber  { 0xffd98a2b };
+    // Y2K × SSL Palette
+    const juce::Colour colY2KCyan    { 0xff1be7ff };
+    const juce::Colour colY2KAqua    { 0xff16f2b3 };
+    const juce::Colour colY2KAmber   { 0xffffae2b };
+    const juce::Colour colY2KMagenta { 0xffff3b9a };
+    const juce::Colour colSSLBrown   { 0xffb36e42 };
+    const juce::Colour colSSLBlue    { 0xff2b8cff };
+    const juce::Colour colSSLGreen   { 0xff1ed982 };
+    const juce::Colour colSSLRed     { 0xffff4252 };
 
-    // Bay 1: Input & SSL Preamp
-    SSLKnob inTrimKnob   { "IN TRIM", colSSLSlate, " dB" };
-    SSLKnob satDriveKnob { "SSL SAT", colSSLAmber, "%" };
-    SSLConsoleButton satModeBtn { "4000G", colSSLAmber };
-    SSLConsoleButton phaseBtn   { "PHASE", colSSLRed };
+    // Bay 1: Input & SSL Saturation
+    SSLY2KKnob inTrimKnob   { "IN TRIM", colY2KCyan,  " dB" };
+    SSLY2KKnob satDriveKnob { "SSL SAT", colY2KAmber, "%" };
+    SSLY2KButton satModeBtn { "4000G", colY2KAmber };
+    SSLY2KButton phaseBtn   { "PHASE", colSSLRed };
 
     // Bay 2: Filters
-    SSLKnob hpfKnob { "HPF", colSSLSlate, " Hz" };
-    SSLKnob lpfKnob { "LPF", colSSLSlate, " Hz" };
+    SSLY2KKnob hpfKnob { "HPF", colY2KCyan, " Hz" };
+    SSLY2KKnob lpfKnob { "LPF", colY2KCyan, " Hz" };
 
     // Bay 3: 4-Band SSL EQ
-    SSLKnob lfGainKnob  { "LF GAIN", colSSLBrown, " dB" };
-    SSLKnob lfFreqKnob  { "LF FREQ", colSSLBrown, " Hz" };
-    SSLConsoleButton lfBellBtn { "BELL", colSSLBrown };
+    SSLY2KKnob lfGainKnob  { "LF GAIN", colSSLBrown, " dB" };
+    SSLY2KKnob lfFreqKnob  { "LF FREQ", colSSLBrown, " Hz" };
+    SSLY2KButton lfBellBtn { "BELL", colSSLBrown };
 
-    SSLKnob lmfGainKnob { "LMF GAIN", colSSLBlue, " dB" };
-    SSLKnob lmfFreqKnob { "LMF FREQ", colSSLBlue, " Hz" };
-    SSLKnob lmfQKnob    { "LMF Q",    colSSLBlue, "" };
+    SSLY2KKnob lmfGainKnob { "LMF GAIN", colSSLBlue, " dB" };
+    SSLY2KKnob lmfFreqKnob { "LMF FREQ", colSSLBlue, " Hz" };
+    SSLY2KKnob lmfQKnob    { "LMF Q",    colSSLBlue, "" };
 
-    SSLKnob hmfGainKnob { "HMF GAIN", colSSLGreen, " dB" };
-    SSLKnob hmfFreqKnob { "HMF FREQ", colSSLGreen, " Hz" };
-    SSLKnob hmfQKnob    { "HMF Q",    colSSLGreen, "" };
+    SSLY2KKnob hmfGainKnob { "HMF GAIN", colSSLGreen, " dB" };
+    SSLY2KKnob hmfFreqKnob { "HMF FREQ", colSSLGreen, " Hz" };
+    SSLY2KKnob hmfQKnob    { "HMF Q",    colSSLGreen, "" };
 
-    SSLKnob hfGainKnob  { "HF GAIN", colSSLRed, " dB" };
-    SSLKnob hfFreqKnob  { "HF FREQ", colSSLRed, " Hz" };
-    SSLConsoleButton hfBellBtn { "BELL", colSSLRed };
+    SSLY2KKnob hfGainKnob  { "HF GAIN", colSSLRed, " dB" };
+    SSLY2KKnob hfFreqKnob  { "HF FREQ", colSSLRed, " Hz" };
+    SSLY2KButton hfBellBtn { "BELL", colSSLRed };
 
-    SSLConsoleButton eqInBtn { "EQ IN", colSSLGreen };
+    SSLY2KButton eqInBtn { "EQ IN", colSSLGreen };
 
-    // Bay 4: Dynamics (VCA Compressor)
-    SSLKnob compThreshKnob { "THRESH",  colSSLBlue,  " dB" };
-    SSLKnob compRatioKnob  { "RATIO",   colSSLRed,   ":1" };
-    SSLKnob compRelKnob    { "RELEASE", colSSLSlate, " ms" };
-    SSLConsoleButton compFastBtn { "FAST ATK", colSSLAmber };
-    SSLConsoleButton dynInBtn    { "DYN IN",   colSSLBlue };
+    // Bay 4: VCA Dynamics
+    SSLY2KKnob compThreshKnob { "THRESH",  colSSLBlue,  " dB" };
+    SSLY2KKnob compRatioKnob  { "RATIO",   colY2KMagenta, ":1" };
+    SSLY2KKnob compRelKnob    { "RELEASE", colY2KCyan,  " ms" };
+    SSLY2KButton compFastBtn { "FAST ATK", colY2KAmber };
+    SSLY2KButton dynInBtn    { "DYN IN",   colSSLBlue };
 
-    // Bay 5: Stochastic Drift & Master
-    SSLKnob stochKnob   { "STOCH",    colSSLAmber, "%" };
-    SSLKnob outTrimKnob { "OUT TRIM", colSSLRed,   " dB" };
-    SSLConsoleButton bypassBtn { "BYPASS", colSSLRed };
+    // Bay 5: Stochastic Drift & Master I/O
+    SSLY2KKnob stochKnob   { "STOCH",    colY2KAmber, "%" };
+    SSLY2KKnob outTrimKnob { "OUT TRIM", colY2KAqua,  " dB" };
+    SSLY2KButton bypassBtn { "BYPASS", colSSLRed };
 
-    // Module bay rectangles computed in resized()
-    juce::Rectangle<int> bayInput, bayFilters, bayEQ, bayDyn, bayMaster, bayMeters;
+    // Layout Bay Rectangles
+    juce::Rectangle<int> bayInput, bayFilters, bayEQ, bayDyn, bayMaster;
+    juce::Rectangle<int> visSatRect, visEqCurveRect, visGrRect, visStochRect, visIoRect;
 
     // APVTS Attachments
     using SliderAtt = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -137,8 +158,16 @@ private:
 
     std::unique_ptr<ButtonAtt> attSatMode, attPhase, attLfBell, attHfBell, attEqIn, attCompFast, attDynIn, attBypass;
 
-    float uiVuL = 0.0f, uiVuR = 0.0f, uiGr = 0.0f;
-    float uiStochL = 0.0f, uiStochR = 0.0f;
+    // Live Animation & Telemetry State
+    float animPhase = 0.0f;
+    std::array<BokehMote, 16> bokehMotes {};
+
+    float uiInL = 0.0f, uiInR = 0.0f, pkInL = 0.0f, pkInR = 0.0f;
+    float uiOutL = 0.0f, uiOutR = 0.0f, pkOutL = 0.0f, pkOutR = 0.0f;
+    float uiGrDb = 0.0f, pkGrDb = 0.0f;
+    float uiSatEnv = 0.0f;
+    float uiStochDbL = 0.0f, uiStochDbR = 0.0f;
+    float uiStochUsL = 0.0f, uiStochUsR = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UPCSSLStripAudioProcessorEditor)
 };
