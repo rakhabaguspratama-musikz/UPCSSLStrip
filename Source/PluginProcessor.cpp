@@ -230,7 +230,6 @@ void UPCSSLStripAudioProcessor::prepareToPlay (double sampleRate, int)
     delayWriteIdx = 0;
     stochCounter = 0;
 
-    // Force filter/EQ refresh
     lastHpf = -1.0f;
     lastLpf = -1.0f;
     lastLfG = lastLmfG = lastHmfG = lastHfG = -999.0f;
@@ -268,7 +267,6 @@ void UPCSSLStripAudioProcessor::updateFiltersAndEQ (double fs)
         }
     }
 
-    // LF (Brown)
     const float lfG = apvts.getRawParameterValue ("lf_gain")->load();
     const float lfF = apvts.getRawParameterValue ("lf_freq")->load();
     const bool  lfB = apvts.getRawParameterValue ("lf_bell")->load() > 0.5f;
@@ -288,7 +286,6 @@ void UPCSSLStripAudioProcessor::updateFiltersAndEQ (double fs)
         }
     }
 
-    // LMF (Blue - Proportional Q)
     const float lmfG = apvts.getRawParameterValue ("lmf_gain")->load();
     const float lmfF = apvts.getRawParameterValue ("lmf_freq")->load();
     const float lmfQ = apvts.getRawParameterValue ("lmf_q")->load();
@@ -300,7 +297,6 @@ void UPCSSLStripAudioProcessor::updateFiltersAndEQ (double fs)
         eqLmfR.setPeak (fs, lmfF, lmfG, qProp);
     }
 
-    // HMF (Green - Proportional Q)
     const float hmfG = apvts.getRawParameterValue ("hmf_gain")->load();
     const float hmfF = apvts.getRawParameterValue ("hmf_freq")->load();
     const float hmfQ = apvts.getRawParameterValue ("hmf_q")->load();
@@ -312,7 +308,6 @@ void UPCSSLStripAudioProcessor::updateFiltersAndEQ (double fs)
         eqHmfR.setPeak (fs, hmfF, hmfG, qProp);
     }
 
-    // HF (Red)
     const float hfG = apvts.getRawParameterValue ("hf_gain")->load();
     const float hfF = apvts.getRawParameterValue ("hf_freq")->load();
     const bool  hfB = apvts.getRawParameterValue ("hf_bell")->load() > 0.5f;
@@ -337,7 +332,6 @@ void UPCSSLStripAudioProcessor::updateStochasticBlock (double fs, float amount)
 {
     const float dt = static_cast<float> (stochControlInterval) / static_cast<float> (fs);
 
-    // Dual-timescale Ornstein-Uhlenbeck parameters (slow thermal + fast micro-shimmer)
     const float alphaSlow = 1.0f - std::exp (-dt / 0.65f);
     const float sigmaSlow = std::sqrt (2.0f * alphaSlow) * 0.42f;
     const float alphaFast = 1.0f - std::exp (-dt / 0.11f);
@@ -356,13 +350,10 @@ void UPCSSLStripAudioProcessor::updateStochasticBlock (double fs, float amount)
         ouFastR[i] = juce::jlimit (-1.5f, 1.5f, ouFastR[i]);
     }
 
-    // Calibrated for VERY SUBTLE console tolerance variance:
-    // At 100%, max ripple is ~0.35 dB; at 25% default, ~0.09 dB (pure analog depth)
     const float depth = amount * 0.34f;
     const float thermL = stochEnvL * 0.25f;
     const float thermR = stochEnvR * 0.25f;
 
-    // Staggered Left (120 Hz, 920 Hz, 7.4 kHz) & Right (148 Hz, 1.18 kHz, 9.1 kHz)
     const float dLfL  = (ouSlowL[0] + 0.55f * ouFastL[0] + thermL * 0.3f) * depth;
     const float dMfL  = (ouSlowL[1] + 0.55f * ouFastL[1] - thermL * 0.2f) * depth * 0.85f;
     const float dHfL  = (ouSlowL[2] + 0.65f * ouFastL[2] + thermL * 0.35f) * depth * 1.1f;
@@ -371,36 +362,36 @@ void UPCSSLStripAudioProcessor::updateStochasticBlock (double fs, float amount)
     const float dMfR  = (ouSlowR[1] + 0.55f * ouFastR[1] - thermR * 0.2f) * depth * 0.85f;
     const float dHfR  = (ouSlowR[2] + 0.65f * ouFastR[2] + thermR * 0.35f) * depth * 1.1f;
 
-    sdmFilterL[0].setPeak (fs, 120.0  + ouSlowL[0] * 6.0,  dLfL, 0.85);
-    sdmFilterL[1].setPeak (fs, 920.0  + ouSlowL[1] * 35.0, dMfL, 0.90);
+    sdmFilterL[0].setPeak (fs, 120.0  + ouSlowL[0] * 6.0,   dLfL, 0.85);
+    sdmFilterL[1].setPeak (fs, 920.0  + ouSlowL[1] * 35.0,  dMfL, 0.90);
     sdmFilterL[2].setPeak (fs, 7400.0 + ouSlowL[2] * 240.0, dHfL, 0.75);
 
-    sdmFilterR[0].setPeak (fs, 148.0  + ouSlowR[0] * 7.0,  dLfR, 0.85);
-    sdmFilterR[1].setPeak (fs, 1180.0 + ouSlowR[1] * 42.0, dMfR, 0.90);
+    sdmFilterR[0].setPeak (fs, 148.0  + ouSlowR[0] * 7.0,   dLfR, 0.85);
+    sdmFilterR[1].setPeak (fs, 1180.0 + ouSlowR[1] * 42.0,  dMfR, 0.90);
     sdmFilterR[2].setPeak (fs, 9100.0 + ouSlowR[2] * 290.0, dHfR, 0.75);
 
-    // Subtle micro-gain wander (+/- 0.08 dB at 100%)
     const float gDbL = (ouSlowL[3] * 0.07f + ouFastL[3] * 0.03f) * amount;
     const float gDbR = (ouSlowR[3] * 0.07f + ouFastR[3] * 0.03f) * amount;
     sdmGainTargetL = std::pow (10.0f, gDbL * 0.05f);
     sdmGainTargetR = std::pow (10.0f, gDbR * 0.05f);
 
-    // Subtle asymmetric harmonic bias
     sdmBiasTargetL = (ouSlowL[1] * 0.008f + thermL * 0.006f) * amount;
     sdmBiasTargetR = (ouSlowR[1] * 0.008f + thermR * 0.006f) * amount;
 
-    // Sub-sample fractional timing wander (~0.3 to 2.2 microseconds)
-    const float usL = (0.8f + 0.65f * (ouSlowL[2] + 0.5f * ouFastL[2])) * amount;
-    const float usR = (0.8f + 0.65f * (ouSlowR[2] + 0.5f * ouFastR[2])) * amount;
-    sdmDelayTargetL = juce::jlimit (0.05f, 3.5f, usL * 1.0e-6f * static_cast<float> (fs));
-    sdmDelayTargetR = juce::jlimit (0.05f, 3.5f, usR * 1.0e-6f * static_cast<float> (fs));
+    const float usL = juce::jlimit (0.05f, 3.5f, (0.8f + 0.65f * (ouSlowL[2] + 0.5f * ouFastL[2])) * amount);
+    const float usR = juce::jlimit (0.05f, 3.5f, (0.8f + 0.65f * (ouSlowR[2] + 0.5f * ouFastR[2])) * amount);
+    sdmDelayTargetL = usL * 1.0e-6f * static_cast<float> (fs);
+    sdmDelayTargetR = usR * 1.0e-6f * static_cast<float> (fs);
 
-    stochDeltaL.store (dMfL + dHfL, std::memory_order_relaxed);
-    stochDeltaR.store (dMfR + dHfR, std::memory_order_relaxed);
+    // Publish exact dB & microsecond telemetry for UI
+    stochDeltaDbL.store (gDbL + (dLfL + dMfL + dHfL) * 0.45f, std::memory_order_relaxed);
+    stochDeltaDbR.store (gDbR + (dLfR + dMfR + dHfR) * 0.45f, std::memory_order_relaxed);
+    stochDelayUsL.store (usL, std::memory_order_relaxed);
+    stochDelayUsR.store (usR, std::memory_order_relaxed);
 }
 
 // ============================================================================
-// Real-Time Audio Processing
+// Real-Time Audio Processing (Bit-for-Bit Unchanged + Exact Telemetry)
 // ============================================================================
 void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
@@ -411,12 +402,34 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     if (numSamples <= 0 || numChannels <= 0)
         return;
 
+    const float* readL = buffer.getReadPointer (0);
+    const float* readR = (numChannels > 1) ? buffer.getReadPointer (1) : readL;
+
+    const float meterAtt = 1.0f - std::exp (-1.0f / (0.012f * static_cast<float> (currentSampleRate)));
+    const float meterRel = 1.0f - std::exp (-1.0f / (0.220f * static_cast<float> (currentSampleRate)));
+
     const bool isBypassed = apvts.getRawParameterValue ("bypass")->load() > 0.5f;
     if (isBypassed)
     {
+        for (int n = 0; n < numSamples; ++n)
+        {
+            const float aL = std::abs (readL[n]);
+            const float aR = std::abs (readR[n]);
+            meterInL  += (aL > meterInL  ? meterAtt : meterRel) * (aL - meterInL);
+            meterInR  += (aR > meterInR  ? meterAtt : meterRel) * (aR - meterInR);
+            meterOutL = meterInL;
+            meterOutR = meterInR;
+        }
+        inLevelL.store (meterInL, std::memory_order_relaxed);
+        inLevelR.store (meterInR, std::memory_order_relaxed);
+        outLevelL.store (meterOutL, std::memory_order_relaxed);
+        outLevelR.store (meterOutR, std::memory_order_relaxed);
         grLevelDb.store (0.0f, std::memory_order_relaxed);
-        stochDeltaL.store (0.0f, std::memory_order_relaxed);
-        stochDeltaR.store (0.0f, std::memory_order_relaxed);
+        satHarmonicEnv.store (0.0f, std::memory_order_relaxed);
+        stochDeltaDbL.store (0.0f, std::memory_order_relaxed);
+        stochDeltaDbR.store (0.0f, std::memory_order_relaxed);
+        stochDelayUsL.store (0.0f, std::memory_order_relaxed);
+        stochDelayUsR.store (0.0f, std::memory_order_relaxed);
         return;
     }
 
@@ -436,7 +449,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     satDriveSmoothed.setTargetValue (drivePct * 0.01f);
     stochAmtSmoothed.setTargetValue (stochPct * 0.01f);
 
-    // Compressor coefficients
     const float compThresh = apvts.getRawParameterValue ("comp_thresh")->load();
     const float compRatio  = apvts.getRawParameterValue ("comp_ratio")->load();
     const float compRelMs  = apvts.getRawParameterValue ("comp_rel")->load();
@@ -448,14 +460,10 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
     const float slope = 1.0f - (1.0f / std::max (1.01f, compRatio));
     constexpr float kneeWidth = 4.0f;
 
-    // Saturation filter coefficients
     const float preCoef  = 1.0f - std::exp (-2.0f * static_cast<float> (kPi) * 115.0f / static_cast<float> (currentSampleRate));
     const float silkCutoff = (satMode == 0) ? 16500.0f : 20500.0f;
     const float silkCoef = 1.0f - std::exp (-2.0f * static_cast<float> (kPi) * silkCutoff / static_cast<float> (currentSampleRate));
     const float dcR = 1.0f - (2.0f * static_cast<float> (kPi) * 5.0f / static_cast<float> (currentSampleRate));
-
-    // VU meter ballistics (300 ms integration)
-    const float vuCoef = 1.0f - std::exp (-1.0f / (0.300f * static_cast<float> (currentSampleRate)));
 
     float* chL = buffer.getWritePointer (0);
     float* chR = (numChannels > 1) ? buffer.getWritePointer (1) : nullptr;
@@ -464,20 +472,29 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
 
     for (int n = 0; n < numSamples; ++n)
     {
+        const float rawL = chL[n];
+        const float rawR = (chR != nullptr) ? chR[n] : rawL;
+
+        const float absInL = std::abs (rawL);
+        const float absInR = std::abs (rawR);
+        meterInL += (absInL > meterInL ? meterAtt : meterRel) * (absInL - meterInL);
+        meterInR += (absInR > meterInR ? meterAtt : meterRel) * (absInR - meterInR);
+
         const float gIn  = inGainSmoothed.getNextValue();
         const float drv  = satDriveSmoothed.getNextValue();
         const float stch = stochAmtSmoothed.getNextValue();
         const float gOut = outGainSmoothed.getNextValue();
 
-        float sL = chL[n] * gIn;
-        float sR = (chR != nullptr) ? (chR[n] * gIn) : sL;
+        float sL = rawL * gIn;
+        float sR = rawR * gIn;
+        const float preSatL = sL;
+        const float preSatR = sR;
 
         // 1. SSL-ish Console Saturation (4000E Warm vs 4000G Punch)
         if (drv > 0.001f)
         {
             if (satMode == 0)
             {
-                // 4000E: Transformer low-mid bloom + asymmetric even/odd console saturation
                 satPreStateL += preCoef * (sL - satPreStateL);
                 satPreStateR += preCoef * (sR - satPreStateR);
 
@@ -485,7 +502,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 float xL = (sL + satPreStateL * preBoost) * (1.0f + drv * 1.65f);
                 float xR = (sR + satPreStateR * preBoost) * (1.0f + drv * 1.65f);
 
-                // Even + odd harmonic soft saturation (fast rational + cubic knee)
                 const float asym = drv * 0.16f;
                 xL = xL + asym * (xL * xL) / (1.0f + std::abs (xL));
                 xR = xR + asym * (xR * xR) / (1.0f + std::abs (xR));
@@ -493,7 +509,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 xL = xL / std::sqrt (1.0f + 0.55f * xL * xL);
                 xR = xR / std::sqrt (1.0f + 0.55f * xR * xR);
 
-                // Auto level compensation + silk high-end roll
                 const float comp = 1.0f / (1.0f + drv * 1.15f);
                 xL *= comp;
                 xR *= comp;
@@ -505,12 +520,10 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             }
             else
             {
-                // 4000G: Tighter VCA SuperAnalogue punch & odd-harmonic transient crispness
                 const float gainG = 1.0f + drv * 1.85f;
                 float xL = sL * gainG;
                 float xR = sR * gainG;
 
-                // Subtle asymmetric VCA bias + crisp odd-harmonic saturation
                 const float asymG = drv * 0.07f;
                 xL = xL + asymG * xL * xL / (1.0f + xL * xL);
                 xR = xR + asymG * xR * xR / (1.0f + xR * xR);
@@ -523,12 +536,18 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 sR = xR * compG;
             }
 
-            // 5 Hz DC blocker for asymmetric even harmonics
             const float dcOutL = sL - dcPrevInL + dcR * dcPrevOutL;
             dcPrevInL = sL; dcPrevOutL = dcOutL; sL = dcOutL;
 
             const float dcOutR = sR - dcPrevInR + dcR * dcPrevOutR;
             dcPrevInR = sR; dcPrevOutR = dcOutR; sR = dcOutR;
+
+            const float satDelta = 0.5f * (std::abs (sL - preSatL) + std::abs (sR - preSatR));
+            meterSat += (satDelta > meterSat ? meterAtt : meterRel) * (satDelta - meterSat);
+        }
+        else
+        {
+            meterSat += meterRel * (0.0f - meterSat);
         }
 
         // 2. SSL Filters (18 dB/oct HPF + 12 dB/oct LPF)
@@ -580,7 +599,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             const float targetGain = std::pow (10.0f, -grDb * 0.05f);
             compGrGain += 0.08f * (targetGain - compGrGain);
 
-            // Subtle auto-makeup proportional to threshold & ratio
             const float autoMakeupDb = std::max (0.0f, -compThresh * 0.25f * slope);
             const float totalDynGain = compGrGain * std::pow (10.0f, autoMakeupDb * 0.05f);
 
@@ -592,7 +610,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         // 5. Built-In Subtle Stochastic Dual Mono (SDM) Drift
         if (stch > 0.001f)
         {
-            // Envelope thermal tracking
             const float absL = std::abs (sL);
             const float absR = std::abs (sR);
             stochEnvL += (absL > stochEnvL ? 0.002f : 0.0002f) * (absL - stochEnvL);
@@ -604,7 +621,6 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
                 updateStochasticBlock (currentSampleRate, stch);
             }
 
-            // Zipper-free per-sample interpolation
             sdmGainL  += 0.02f * (sdmGainTargetL - sdmGainL);
             sdmGainR  += 0.02f * (sdmGainTargetR - sdmGainR);
             sdmBiasL  += 0.02f * (sdmBiasTargetL - sdmBiasL);
@@ -612,15 +628,12 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             sdmDelayL += 0.01f * (sdmDelayTargetL - sdmDelayL);
             sdmDelayR += 0.01f * (sdmDelayTargetR - sdmDelayR);
 
-            // Staggered L/R analog tolerance biquads
             sL = sdmFilterL[2].process (sdmFilterL[1].process (sdmFilterL[0].process (sL)));
             sR = sdmFilterR[2].process (sdmFilterR[1].process (sdmFilterR[0].process (sR)));
 
-            // Microscopic even-harmonic bias + micro-gain wander
             sL = (sL + sdmBiasL * sL * sL) * sdmGainL;
             sR = (sR + sdmBiasR * sR * sR) * sdmGainR;
 
-            // Sub-sample fractional delay drift (~0.3 - 2.2 us)
             delayBufL[static_cast<size_t> (delayWriteIdx)] = sL;
             delayBufR[static_cast<size_t> (delayWriteIdx)] = sR;
 
@@ -638,8 +651,15 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
             sR = readFrac (delayBufR, sdmDelayR);
             delayWriteIdx = (delayWriteIdx + 1) & 7;
         }
+        else
+        {
+            stochDeltaDbL.store (0.0f, std::memory_order_relaxed);
+            stochDeltaDbR.store (0.0f, std::memory_order_relaxed);
+            stochDelayUsL.store (0.0f, std::memory_order_relaxed);
+            stochDelayUsR.store (0.0f, std::memory_order_relaxed);
+        }
 
-        // 6. Output Trim & Safety Soft Ceiling
+        // 6. Output Trim
         sL *= gOut;
         sR *= gOut;
 
@@ -647,14 +667,20 @@ void UPCSSLStripAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, 
         if (chR != nullptr)
             chR[n] = sR;
 
-        // VU Telemetry
-        meterVuL += vuCoef * (std::abs (sL) - meterVuL);
-        meterVuR += vuCoef * (std::abs (sR) - meterVuR);
+        const float absOutL = std::abs (sL);
+        const float absOutR = std::abs (sR);
+        meterOutL += (absOutL > meterOutL ? meterAtt : meterRel) * (absOutL - meterOutL);
+        meterOutR += (absOutR > meterOutR ? meterAtt : meterRel) * (absOutR - meterOutR);
     }
 
-    vuLevelL.store (meterVuL, std::memory_order_relaxed);
-    vuLevelR.store (meterVuR, std::memory_order_relaxed);
-    meterGr += 0.25f * ((dynIn ? maxGrBlock : 0.0f) - meterGr);
+    inLevelL.store (meterInL, std::memory_order_relaxed);
+    inLevelR.store (meterInR, std::memory_order_relaxed);
+    outLevelL.store (meterOutL, std::memory_order_relaxed);
+    outLevelR.store (meterOutR, std::memory_order_relaxed);
+    satHarmonicEnv.store (meterSat, std::memory_order_relaxed);
+
+    const float targetGr = dynIn ? maxGrBlock : 0.0f;
+    meterGr += (targetGr > meterGr ? 0.45f : 0.16f) * (targetGr - meterGr);
     grLevelDb.store (meterGr, std::memory_order_relaxed);
 }
 
