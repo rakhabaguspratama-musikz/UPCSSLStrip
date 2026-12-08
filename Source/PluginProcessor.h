@@ -37,17 +37,21 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // Lock-free UI telemetry
-    std::atomic<float> vuLevelL { 0.0f };
-    std::atomic<float> vuLevelR { 0.0f };
-    std::atomic<float> grLevelDb { 0.0f };
-    std::atomic<float> stochDeltaL { 0.0f };
-    std::atomic<float> stochDeltaR { 0.0f };
+    // Exact Lock-Free UI Telemetry
+    std::atomic<float> inLevelL       { 0.0f };
+    std::atomic<float> inLevelR       { 0.0f };
+    std::atomic<float> outLevelL      { 0.0f };
+    std::atomic<float> outLevelR      { 0.0f };
+    std::atomic<float> grLevelDb      { 0.0f };
+    std::atomic<float> satHarmonicEnv { 0.0f };
+    std::atomic<float> stochDeltaDbL  { 0.0f };
+    std::atomic<float> stochDeltaDbR  { 0.0f };
+    std::atomic<float> stochDelayUsL  { 0.0f };
+    std::atomic<float> stochDelayUsR  { 0.0f };
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    // Lightweight Direct-Form II Transposed Biquad with denormal protection
     struct Biquad
     {
         double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
@@ -74,7 +78,6 @@ private:
         void setPeak (double fs, double freq, double gainDb, double q) noexcept;
     };
 
-    // Fast deterministic PRNG for Ornstein-Uhlenbeck thermal drift
     struct FastRng
     {
         uint32_t state = 0x12345678u;
@@ -94,58 +97,48 @@ private:
 
     double currentSampleRate = 44100.0;
 
-    // Smoothed gains
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inGainSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> outGainSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> satDriveSmoothed;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> stochAmtSmoothed;
 
-    // Saturation state (pre-emphasis, silk LPF, DC blocker)
     float satPreStateL = 0.0f, satPreStateR = 0.0f;
     float satSilkStateL = 0.0f, satSilkStateR = 0.0f;
     float dcPrevInL = 0.0f, dcPrevOutL = 0.0f;
     float dcPrevInR = 0.0f, dcPrevOutR = 0.0f;
 
-    // Filters (18 dB/oct HPF = 2nd + 1st order; 12 dB/oct LPF = 2nd order)
     Biquad hpf2L, hpf2R, hpf1L, hpf1R;
     Biquad lpf2L, lpf2R;
     bool hpfActive = false;
     bool lpfActive = false;
 
-    // 4-Band SSL EQ (LF, LMF, HMF, HF)
     Biquad eqLfL, eqLfR;
     Biquad eqLmfL, eqLmfR;
     Biquad eqHmfL, eqHmfR;
     Biquad eqHfL, eqHfR;
 
-    // Cached filter/EQ parameters to avoid redundant trig
     float lastHpf = -1.0f, lastLpf = -1.0f;
     float lastLfG = -999.0f, lastLfF = -1.0f; bool lastLfB = false;
     float lastLmfG = -999.0f, lastLmfF = -1.0f, lastLmfQ = -1.0f;
     float lastHmfG = -999.0f, lastHmfF = -1.0f, lastHmfQ = -1.0f;
     float lastHfG = -999.0f, lastHfF = -1.0f; bool lastHfB = false;
 
-    // VCA Compressor state
     float compEnv = 0.0f;
     float compGrGain = 1.0f;
 
-    // Subtle Stochastic Dual Mono (SDM) Engine
     FastRng rngL, rngR;
     int stochCounter = 0;
     static constexpr int stochControlInterval = 32;
 
-    // Dual-timescale Ornstein-Uhlenbeck walks (slow thermal + fast shimmer) x 4 per channel
     std::array<float, 4> ouSlowL { { 0.0f, 0.0f, 0.0f, 0.0f } };
     std::array<float, 4> ouFastL { { 0.0f, 0.0f, 0.0f, 0.0f } };
     std::array<float, 4> ouSlowR { { 0.0f, 0.0f, 0.0f, 0.0f } };
     std::array<float, 4> ouFastR { { 0.0f, 0.0f, 0.0f, 0.0f } };
     float stochEnvL = 0.0f, stochEnvR = 0.0f;
 
-    // 3 staggered subtle analog tolerance biquads per channel (LF, MF, HF)
     std::array<Biquad, 3> sdmFilterL;
     std::array<Biquad, 3> sdmFilterR;
 
-    // Smoothly interpolated per-sample SDM parameters
     float sdmGainL = 1.0f, sdmGainTargetL = 1.0f;
     float sdmGainR = 1.0f, sdmGainTargetR = 1.0f;
     float sdmBiasL = 0.0f, sdmBiasTargetL = 0.0f;
@@ -153,13 +146,15 @@ private:
     float sdmDelayL = 0.2f, sdmDelayTargetL = 0.2f;
     float sdmDelayR = 0.2f, sdmDelayTargetR = 0.2f;
 
-    // Tiny fractional delay ring buffers (8 samples)
     std::array<float, 8> delayBufL {};
     std::array<float, 8> delayBufR {};
     int delayWriteIdx = 0;
 
-    // UI Meter ballistics
-    float meterVuL = 0.0f, meterVuR = 0.0f, meterGr = 0.0f;
+    // Telemetry ballistics
+    float meterInL = 0.0f, meterInR = 0.0f;
+    float meterOutL = 0.0f, meterOutR = 0.0f;
+    float meterGr = 0.0f;
+    float meterSat = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (UPCSSLStripAudioProcessor)
 };
